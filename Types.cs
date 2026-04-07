@@ -1,4 +1,4 @@
-using SparkCL;
+using SparkCU;
 
 namespace SparkAlgos.Types;
 

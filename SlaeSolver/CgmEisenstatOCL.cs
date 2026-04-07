@@ -1,7 +1,7 @@
 using System.Diagnostics;
 
-using SparkCL;
-using OCLHelper;
+using SparkCompute;
+using SparkCU;
 using SparkAlgos.Types;
 
 namespace SparkAlgos.SlaeSolver;
@@ -83,14 +83,14 @@ public class CgmEisenstatOCL : IDisposable, ISlaeSolver
 #else
             solvers = ComputeProgram.FromFilename("SlaeSolver/Solvers.cl");
 #endif
-            var bins = solvers.GetBinaries();
-            Console.WriteLine($"Dumping binaries, count = {bins.Length}");
+            //var bins = solvers.GetBinaries();
+            //Console.WriteLine($"Dumping binaries, count = {bins.Length}");
             
-            for (int i = 0; i < bins.Length; i++)
-            {
-                using var file = new FileStream($"Solvers_{i+1}.bin", FileMode.Create);
-                file.Write(bins[i]);
-            }
+            //for (int i = 0; i < bins.Length; i++)
+            //{
+            //    using var file = new FileStream($"Solvers_{i+1}.bin", FileMode.Create);
+            //    file.Write(bins[i]);
+            //}
             
             Core.OnDeinit += () =>
             {

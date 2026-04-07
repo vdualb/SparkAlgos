@@ -1,5 +1,5 @@
-using SparkCL;
-using OCLHelper;
+using SparkCompute;
+using SparkCU;
 
 namespace SparkAlgos;
 
@@ -27,10 +27,10 @@ public class Blas
         return instance;
     }
 
-    SparkCL.Kernel _dot1;
-    SparkCL.Kernel _dot2;
-    SparkCL.Kernel _scale;
-    SparkCL.Kernel _axpy;
+    Kernel _dot1;
+    Kernel _dot2;
+    Kernel _scale;
+    Kernel _axpy;
     ComputeProgram _solvers;
 
     // probably not the most elegant solution, but it
@@ -42,12 +42,12 @@ public class Blas
 
     private Blas()
     {
-        var localWork = new OCLHelper.NDRange(Core.Prefered1D);
+        var localWork = new NDRange(Core.Prefered1D);
 
 #if USE_DOUBLE
-        _solvers = ComputeProgram.FromFilename("Blas.cl", "#define USE_DOUBLE");
+        _solvers = ComputeProgram.FromFilename("Blas", "#define USE_DOUBLE");
 #else
-        _solvers = ComputeProgram.FromFilename("Blas.cl");
+        _solvers = ComputeProgram.FromFilename("Blas");
 #endif
 
         _dot1 = _solvers.GetKernel(

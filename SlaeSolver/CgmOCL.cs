@@ -1,7 +1,7 @@
 using System.Diagnostics;
 
-using SparkCL;
-using OCLHelper;
+using SparkCompute;
+using SparkCU;
 
 namespace SparkAlgos.SlaeSolver;
 
