@@ -1,5 +1,4 @@
 using SparkCompute;
-using SparkCU;
 
 namespace SparkAlgos;
 
@@ -45,9 +44,9 @@ public class Blas
         var localWork = new NDRange(Core.Prefered1D);
 
 #if USE_DOUBLE
-        _solvers = ComputeProgram.FromFilename("Blas", "#define USE_DOUBLE");
+        _solvers = ComputeProgram.FromFilename("Blas.cl", "#define USE_DOUBLE");
 #else
-        _solvers = ComputeProgram.FromFilename("Blas");
+        _solvers = ComputeProgram.FromFilename("Blas.cl");
 #endif
 
         _dot1 = _solvers.GetKernel(

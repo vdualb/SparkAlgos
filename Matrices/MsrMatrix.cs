@@ -1,5 +1,4 @@
 using SparkCompute;
-using SparkCU;
 
 namespace SparkAlgos.Matrices;
 using Types;
@@ -29,11 +28,11 @@ public class MsrMatrix : IHalves
     public int Size => Di.Length;
     ComputeBuffer<Real> IMatrix.Di => Di;
 
-    static SparkCL.Kernel? kernMul;
-    static SparkCL.Kernel? kernLMul;
-    static SparkCL.Kernel? kernUMul;
-    static SparkCL.Kernel? kernInvLMul;
-    static SparkCL.Kernel? kernInvUMul;
+    static Kernel? kernMul;
+    static Kernel? kernLMul;
+    static Kernel? kernUMul;
+    static Kernel? kernInvLMul;
+    static Kernel? kernInvUMul;
     
     public MsrMatrix(MsrMatrixRef matrix)
     {

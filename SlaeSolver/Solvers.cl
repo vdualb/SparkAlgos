@@ -1,16 +1,18 @@
 #if defined(USE_DOUBLE)
     #define real double
     #define real4 double4
-    #pragma OPENCL EXTENSION cl_khr_fp64 : enable
+    #if !defined(CUDA)
+        #pragma OPENCL EXTENSION cl_khr_fp64 : enable
+    #endif
 #else
     #define real float
     #define real4 float4
 #endif
 
 // y = y^-1/2
-kernel void BLAS_rsqrt
+__kernel void BLAS_rsqrt
 (
-    global real *y,
+    __global real *y,
     const int n
 )
 {
@@ -21,10 +23,10 @@ kernel void BLAS_rsqrt
     }
 }
 
-kernel void VecMul
+__kernel void VecMul
 (
-    global real *y,
-    const global real *x,
+    __global real *y,
+    const __global real *x,
     const int n
 )
 {
@@ -39,11 +41,11 @@ kernel void VecMul
     }
 }
 
-kernel void BiCGSTAB_p
+__kernel void BiCGSTAB_p
 (
-    global real *p,
-    global const real *r,
-    global const real *nu,
+    __global real *p,
+    __global const real *r,
+    __global const real *nu,
     const real w,
     const real beta,
     const int n

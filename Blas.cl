@@ -1,6 +1,8 @@
 #if defined(USE_DOUBLE)
     #define real double
-    #pragma OPENCL EXTENSION cl_khr_fp64 : enable
+    #if !defined(CUDA)
+        #pragma OPENCL EXTENSION cl_khr_fp64 : enable
+    #endif
 #else
     #define real float
 #endif
@@ -10,13 +12,13 @@
 #define WGS1 32
 #define WGS2 32
 
-kernel
+__kernel
 void Xdot(const int n,
-          const global real* restrict xgm,
-          const global real* restrict ygm,
-          global real* output)
+          const __global real* restrict xgm,
+          const __global real* restrict ygm,
+          __global real* output)
 {
-    local real lm[WGS1];
+    __local real lm[WGS1];
     const int lid = get_local_id(0);
     const int wgid = get_group_id(0);
     const int num_groups = get_num_groups(0);
@@ -49,10 +51,10 @@ void Xdot(const int n,
 
 // The epilogue reduction kernel, performing the final bit of the sum operation. This kernel has to
 // be launched with a single workgroup only.
-kernel
-void XdotEpilogue(const global real* restrict input,
-                  global real* dot) {
-    local real lm[WGS2];
+__kernel
+void XdotEpilogue(const __global real* restrict input,
+                  __global real* dot) {
+    __local real lm[WGS2];
     const int lid = get_local_id(0);
 
     // Performs the first step of the reduction while loading the data
@@ -74,10 +76,11 @@ void XdotEpilogue(const global real* restrict input,
 }
 
 // y *= a
-kernel void BLAS_scale
+__kernel
+void BLAS_scale
 (
     const real a,
-    global real *y,
+    __global real *y,
     const int n
 )
 {
@@ -89,11 +92,12 @@ kernel void BLAS_scale
 }
 
 // y += a*x
-kernel void BLAS_axpy
+__kernel
+void BLAS_axpy
 (
     const real a,
-    global const real *x,
-    global real *y,
+    __global const real *x,
+    __global real *y,
     const int n
 )
 {

@@ -1,28 +1,30 @@
 #if defined(USE_DOUBLE)
     #define real double
-    #pragma OPENCL EXTENSION cl_khr_fp64 : enable
+    #if !defined(CUDA)
+        #pragma OPENCL EXTENSION cl_khr_fp64 : enable
+    #endif
 #else
     #define real float
 #endif
 
-kernel void DiagMul(
-    global const real *ld3,
-    global const real *ld2,
-    global const real *ld1,
-    global const real *ld0,
+__kernel void DiagMul(
+    __global const real *ld3,
+    __global const real *ld2,
+    __global const real *ld1,
+    __global const real *ld0,
     
-    global const real *di,
+    __global const real *di,
     
-    global const real *rd0,
-    global const real *rd1,
-    global const real *rd2,
-    global const real *rd3,
+    __global const real *rd0,
+    __global const real *rd1,
+    __global const real *rd2,
+    __global const real *rd3,
 
     const int n,
     const int gap,
     
-    global const real *v,
-    global real *res)
+    __global const real *v,
+    __global real *res)
 {
     size_t row = get_global_id(0);
 
@@ -54,19 +56,19 @@ kernel void DiagMul(
     }
 }
 
-kernel void LMul(
-    global const real *ld3,
-    global const real *ld2,
-    global const real *ld1,
-    global const real *ld0,
+__kernel void LMul(
+    __global const real *ld3,
+    __global const real *ld2,
+    __global const real *ld1,
+    __global const real *ld0,
     
-    global const real *di,
+    __global const real *di,
 
     const int n,
     const int gap,
     
-    global const real *v,
-    global real *res)
+    __global const real *v,
+    __global real *res)
 {
     size_t row = get_global_id(0);
 
@@ -87,19 +89,19 @@ kernel void LMul(
     }
 }
 
-kernel void UMul(
-    global const real *rd3,
-    global const real *rd2,
-    global const real *rd1,
-    global const real *rd0,
+__kernel void UMul(
+    __global const real *rd3,
+    __global const real *rd2,
+    __global const real *rd1,
+    __global const real *rd0,
     
-    global const real *di,
+    __global const real *di,
 
     const int n,
     const int gap,
     
-    global const real *v,
-    global real *res)
+    __global const real *v,
+    __global real *res)
 {
     size_t row = get_global_id(0);
 
@@ -123,19 +125,19 @@ kernel void UMul(
 
 // global size: n
 // local size: any
-kernel void InvLMulN2(
-    global const real *ld3,
-    global const real *ld2,
-    global const real *ld1,
-    global const real *ld0,
+__kernel void InvLMulN2(
+    __global const real *ld3,
+    __global const real *ld2,
+    __global const real *ld1,
+    __global const real *ld0,
     
-    global const real *di,
+    __global const real *di,
 
     const int n,
     const int gap,
     
-    global int *is_ready,
-    global real *res
+    __global int *is_ready,
+    __global real *res
 ) {
     int row = get_global_id(0);
     
@@ -173,21 +175,21 @@ kernel void InvLMulN2(
 
 // local work size: 4
 // global work size: 4
-kernel void InvLMul(
-    global const real *ld3,
-    global const real *ld2,
-    global const real *ld1,
-    global const real *ld0,
+__kernel void InvLMul(
+    __global const real *ld3,
+    __global const real *ld2,
+    __global const real *ld1,
+    __global const real *ld0,
     
-    global const real *di,
+    __global const real *di,
 
     const int n,
     const int gap,
     
-    global real *res)
+    __global real *res)
 {
     size_t locid = get_local_id(0);
-    global const real *locdiags[] = {ld0, ld1, ld2, ld3};
+    __global const real *locdiags[] = {ld0, ld1, ld2, ld3};
     // printf("1. This should get called 4 times");
 
     for (int i = 0; i < n; i++)
@@ -219,18 +221,18 @@ kernel void InvLMul(
 
 // local work size: 4
 // global work size: 4
-kernel void InvLMulDiverg(
-    global const real *ld3,
-    global const real *ld2,
-    global const real *ld1,
-    global const real *ld0,
+__kernel void InvLMulDiverg(
+    __global const real *ld3,
+    __global const real *ld2,
+    __global const real *ld1,
+    __global const real *ld0,
     
-    global const real *di,
+    __global const real *di,
 
     const int n,
     const int gap,
     
-    global real *res)
+    __global real *res)
 {
     size_t locid = get_local_id(0);
     // printf("1. This should get called 4 times");
@@ -283,18 +285,18 @@ kernel void InvLMulDiverg(
 
 // local work size: 1
 // global work size: 1
-kernel void InvLMul1th(
-    global const real *ld3,
-    global const real *ld2,
-    global const real *ld1,
-    global const real *ld0,
+__kernel void InvLMul1th(
+    __global const real *ld3,
+    __global const real *ld2,
+    __global const real *ld1,
+    __global const real *ld0,
     
-    global const real *di,
+    __global const real *di,
 
     const int n,
     const int gap,
     
-    global real *res)
+    __global real *res)
 {
     // printf("1. This should get called 4 times");
 
@@ -333,18 +335,18 @@ kernel void InvLMul1th(
 
 // local work size: 4
 // global work size: 4
-kernel void InvUMulDiverg(
-    global const real *rd3,
-    global const real *rd2,
-    global const real *rd1,
-    global const real *rd0,
+__kernel void InvUMulDiverg(
+    __global const real *rd3,
+    __global const real *rd2,
+    __global const real *rd1,
+    __global const real *rd0,
     
-    global const real *di,
+    __global const real *di,
 
     const int n,
     const int gap,
     
-    global real *res)
+    __global real *res)
 {
     size_t locid = get_local_id(0);
     // printf("1. This should get called 4 times");
@@ -398,21 +400,21 @@ kernel void InvUMulDiverg(
 
 // local work size: 4
 // global work size: 4
-kernel void InvUMul(
-    global const real *rd3,
-    global const real *rd2,
-    global const real *rd1,
-    global const real *rd0,
+__kernel void InvUMul(
+    __global const real *rd3,
+    __global const real *rd2,
+    __global const real *rd1,
+    __global const real *rd0,
     
-    global const real *di,
+    __global const real *di,
 
     const int n,
     const int gap,
     
-    global real *res)
+    __global real *res)
 {
     size_t locid = get_local_id(0);
-    global const real *locdiags[] = {rd0, rd1, rd2, rd3};
+    __global const real *locdiags[] = {rd0, rd1, rd2, rd3};
     // printf("1. This should get called 4 times");
     
     for (int i = n-1; i >= 0; i--)
@@ -442,18 +444,18 @@ kernel void InvUMul(
 
 // local work size: 1
 // global work size: 1
-kernel void InvUMul1th(
-    global const real *rd3,
-    global const real *rd2,
-    global const real *rd1,
-    global const real *rd0,
+__kernel void InvUMul1th(
+    __global const real *rd3,
+    __global const real *rd2,
+    __global const real *rd1,
+    __global const real *rd0,
     
-    global const real *di,
+    __global const real *di,
 
     const int n,
     const int gap,
     
-    global real *res)
+    __global real *res)
 {
     // printf("1. This should get called 4 times");
     

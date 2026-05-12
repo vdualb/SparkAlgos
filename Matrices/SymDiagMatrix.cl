@@ -1,23 +1,25 @@
 #if defined(USE_DOUBLE)
     #define real double
-    #pragma OPENCL EXTENSION cl_khr_fp64 : enable
+    #if !defined(CUDA)
+        #pragma OPENCL EXTENSION cl_khr_fp64 : enable
+    #endif
 #else
     #define real float
 #endif
 
-kernel void SymDiagMul(
-    global const real *d3,
-    global const real *d2,
-    global const real *d1,
-    global const real *d0,
+__kernel void SymDiagMul(
+    __global const real *d3,
+    __global const real *d2,
+    __global const real *d1,
+    __global const real *d0,
     
-    global const real *di,    
+    __global const real *di,    
 
     const int n,
     const int gap,
     
-    global const real *v,
-    global real *res)
+    __global const real *v,
+    __global real *res)
 {
     size_t row = get_global_id(0);
 

@@ -1,20 +1,22 @@
 #if defined(USE_DOUBLE)
     #define real double
-    #pragma OPENCL EXTENSION cl_khr_fp64 : enable
+    #if !defined(CUDA)
+        #pragma OPENCL EXTENSION cl_khr_fp64 : enable
+    #endif
 #else
     #define real float
 #endif
 
-kernel void MsrMul(
-    global const real *mat,
-    global const real *di,
-    global const int *aptr,
-    global const int *jptr,
+__kernel void MsrMul(
+    __global const real *mat,
+    __global const real *di,
+    __global const int *aptr,
+    __global const int *jptr,
     
     const int n,
     
-    global const real *v,
-    global real *res)
+    __global const real *v,
+    __global real *res)
 {
     size_t row = get_global_id(0);
 
@@ -31,16 +33,16 @@ kernel void MsrMul(
     }
 }
 
-kernel void LMul(
-    global const real *mat,
-    global const real *di,
-    global const int *aptr,
-    global const int *jptr,
+__kernel void LMul(
+    __global const real *mat,
+    __global const real *di,
+    __global const int *aptr,
+    __global const int *jptr,
     
     const int n,
 
-    global const real *v,
-    global real *res)
+    __global const real *v,
+    __global real *res)
 {
     size_t row = get_global_id(0);
 
@@ -57,16 +59,16 @@ kernel void LMul(
     }
 }
 
-kernel void UMul(
-    global const real *mat,
-    global const real *di,
-    global const int *aptr,
-    global const int *jptr,
+__kernel void UMul(
+    __global const real *mat,
+    __global const real *di,
+    __global const int *aptr,
+    __global const int *jptr,
     
     const int n,
 
-    global const real *v,
-    global real *res)
+    __global const real *v,
+    __global real *res)
 {
     size_t row = get_global_id(0);
 
@@ -87,16 +89,16 @@ kernel void UMul(
 
 // global size: n
 // local size: any
-kernel void InvLMulN2(
-    global const real *mat,
-    global const real *di,
-    global const int *aptr,
-    global const int *jptr,
+__kernel void InvLMulN2(
+    __global const real *mat,
+    __global const real *di,
+    __global const int *aptr,
+    __global const int *jptr,
     
     const int n,
 
-    global int *is_ready,
-    global real *res
+    __global int *is_ready,
+    __global real *res
 ) {
     int row = get_global_id(0);
     
@@ -110,19 +112,19 @@ kernel void InvLMulN2(
 
 // https://github.com/viennacl/viennacl-dev/blob/dc552a8d4bba2bb028a346dc611deea0c67e3eed/viennacl/linalg/cuda/sparse_matrix_operations_solve.hpp#L257
 // modified for MSR format
-kernel void InvLMul(
-    global const real *mat,
-    global const real *di,
-    global const int *aptr,
-    global const int *jptr,
+__kernel void InvLMul(
+    __global const real *mat,
+    __global const real *di,
+    __global const int *aptr,
+    __global const int *jptr,
     
     const int n,
 
-    global real *res)
+    __global real *res)
 {
-    local unsigned int jptr_buffer[128];
-    local real element_buffer[128];
-    local real vector_buffer[128];
+    __local unsigned int jptr_buffer[128];
+    __local real element_buffer[128];
+    __local real vector_buffer[128];
   
     unsigned int nnz = aptr[n];
     unsigned int current_row = 0;
@@ -198,19 +200,19 @@ kernel void InvLMul(
 }
 
 // https://github.com/viennacl/viennacl-dev/blob/dc552a8d4bba2bb028a346dc611deea0c67e3eed/viennacl/linalg/cuda/sparse_matrix_operations_solve.hpp#L257
-kernel void InvUMul(
-    global const real *mat,
-    global const real *di,
-    global const int *aptr,
-    global const int *jptr,
+__kernel void InvUMul(
+    __global const real *mat,
+    __global const real *di,
+    __global const int *aptr,
+    __global const int *jptr,
     
     const int n,
 
-    global real *res)
+    __global real *res)
 {
-    local unsigned int jptr_buffer[128];
-    local real element_buffer[128];
-    local real vector_buffer[128];
+    __local unsigned int jptr_buffer[128];
+    __local real element_buffer[128];
+    __local real vector_buffer[128];
     
     unsigned int nnz = aptr[n];
     unsigned int current_row = n-1;

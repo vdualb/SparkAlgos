@@ -1,7 +1,6 @@
 using System.Diagnostics;
 
 using SparkCompute;
-using SparkCU;
 using SparkAlgos.Types;
 
 namespace SparkAlgos.SlaeSolver;

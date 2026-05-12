@@ -1,5 +1,4 @@
 using SparkCompute;
-using SparkCU;
 
 namespace SparkAlgos.Matrices;
 using Types;
@@ -43,7 +42,7 @@ public class SymDiagMatrix : IMatrix
     public int Size => Di.Length;
     ComputeBuffer<Real> IMatrix.Di => Di;
 
-    static SparkCL.Kernel? kernMul;
+    static Kernel? kernMul;
 
     public SymDiagMatrix(SymDiagMatrixRef matrix)
     {

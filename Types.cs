@@ -1,5 +1,3 @@
-using SparkCU;
-
 namespace SparkAlgos.Types;
 
 public interface IMatrixContainer

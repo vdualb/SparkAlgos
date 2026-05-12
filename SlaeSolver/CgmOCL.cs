@@ -1,7 +1,6 @@
 using System.Diagnostics;
 
 using SparkCompute;
-using SparkCU;
 
 namespace SparkAlgos.SlaeSolver;
 
@@ -106,7 +105,7 @@ public class CgmOCL : IDisposable, ISlaeSolver
         SBlas.Scratch64 = dotpart;
         SBlas.Scratch1 = dotres;
 
-        Trace.WriteLine($"OpenCL prepare: {sw.ElapsedMilliseconds}ms");
+        Trace.WriteLine($"GPU prepare: {sw.ElapsedMilliseconds}ms");
 
         // precond
         matrix.Di.CopyDeviceTo(di_inv);
@@ -123,12 +122,12 @@ public class CgmOCL : IDisposable, ISlaeSolver
         r.CopyDeviceTo(mr);
         VecMulExecute(mr, di_inv);
         var mrr0 = SBlas.Dot(mr, r);
+        var bb = SBlas.Dot(_b, _b);
 
         int iter = 0;
         for (; iter < _maxIter; iter++)
         {
             // 3.
-            z.CopyDeviceTo(az);
             matrix.Mul(z, az);
 
             var azz = SBlas.Dot(az, z);
@@ -149,7 +148,6 @@ public class CgmOCL : IDisposable, ISlaeSolver
             mrr0 = mrr1;
 
             var rr = SBlas.Dot(r, r);
-            var bb = SBlas.Dot(_b, _b);
             if (rr / bb < _eps)
             {
                 break;
