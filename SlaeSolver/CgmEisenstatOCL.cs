@@ -133,6 +133,7 @@ public class CgmEisenstatOCL : IDisposable, ISlaeSolver
 
         // precompute rr0
         var rr0 = SBlas.Dot(r_hat, r_stroke);
+        var bb = SBlas.Dot(_b, _b);
         
         int iter = 0;
         for (; iter < _maxIter; iter++)
@@ -177,7 +178,6 @@ public class CgmEisenstatOCL : IDisposable, ISlaeSolver
             rr0 = rr1;
 
             var rr = SBlas.Dot(r_hat, r_hat);
-            var bb = SBlas.Dot(_b, _b);
             if (rr / bb < _eps)
             {
                 break;

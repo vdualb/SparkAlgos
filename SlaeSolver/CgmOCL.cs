@@ -141,11 +141,11 @@ public class CgmOCL : IDisposable, ISlaeSolver
             VecMulExecute(di_inv, r);
             var mrr1 = SBlas.Dot(mr, r);
             var beta = mrr1/mrr0;
+            mrr0 = mrr1;
+            
             // 7.
             SBlas.Scale(beta, z);
             SBlas.Axpy(1, mr, z);
-
-            mrr0 = mrr1;
 
             var rr = SBlas.Dot(r, r);
             if (rr / bb < _eps)
