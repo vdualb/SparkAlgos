@@ -4,8 +4,9 @@ using SparkCompute;
 
 namespace SparkAlgos.SlaeSolver;
 
-public class CgmOCL : IDisposable, ISlaeSolver
+public sealed class CgmOCL : IDisposable, ISlaeSolver
 {
+    private bool disposedValue;
     int _maxIter;
     Real _eps;
 
@@ -17,7 +18,6 @@ public class CgmOCL : IDisposable, ISlaeSolver
     ComputeBuffer<Real> z;
     ComputeBuffer<Real> dotpart;
     ComputeBuffer<Real> dotres;
-    private bool disposedValue;
 
     public CgmOCL(
         int maxIter,
@@ -26,13 +26,31 @@ public class CgmOCL : IDisposable, ISlaeSolver
         _maxIter = maxIter;
         // TODO: уменьшение eps чтобы невязка ответа была сравнима с BicgStab
         _eps = (Real)(eps / 1e+7);
-
+        EnsureProgram();
         dotpart = new ComputeBuffer<Real>(32*2, BufferFlags.OnDevice);
         dotres  = new ComputeBuffer<Real>(1, BufferFlags.OnDevice);
     }
 
     public static ISlaeSolver Construct(int maxIter, Real eps)
         => new CgmOCL(maxIter, eps);
+
+    static ComputeProgram? _program;
+    static void EnsureProgram()
+    {
+        if (_program != null) return;
+        #if USE_DOUBLE
+            _program = ComputeProgram.FromFilename("SlaeSolver/Solvers.cl", "#define USE_DOUBLE");
+        #else
+            _program = ComputeProgram.FromFilename("SlaeSolver/Solvers.cl");
+        #endif
+
+        Core.OnDeinit += () =>
+        {
+            _program?.Dispose();
+            _program = null;
+        };
+    }
+
 
     // Выделить память для временных массивов
     // n - длина каждого массива
@@ -50,7 +68,6 @@ public class CgmOCL : IDisposable, ISlaeSolver
         }
     }
 
-    static ComputeProgram? solvers;
     public (Real discrep, int iter) Solve(Types.IMatrix matrix, Span<Real> b, Span<Real> x)
     {
         var sw = Stopwatch.StartNew();
@@ -62,22 +79,7 @@ public class CgmOCL : IDisposable, ISlaeSolver
         var globalWork = new NDRange((nuint)x.Length).PadTo(Core.Prefered1D);
         var localWork = new NDRange(Core.Prefered1D);
 
-        // BiCGSTAB
-        if (solvers == null)
-        {
-#if USE_DOUBLE
-            solvers = ComputeProgram.FromFilename("SlaeSolver/Solvers.cl", "#define USE_DOUBLE");
-#else
-            solvers = ComputeProgram.FromFilename("SlaeSolver/Solvers.cl");
-#endif
-            Core.OnDeinit += () =>
-            {
-                solvers.Dispose();
-                solvers = null;
-            };
-        }
-
-        var kernRsqrt = solvers.GetKernel(
+        var kernRsqrt = _program.GetKernel(
             "BLAS_rsqrt",
             globalWork,
             localWork
@@ -88,7 +90,7 @@ public class CgmOCL : IDisposable, ISlaeSolver
             return kernRsqrt.Execute();
         }
 
-        var kernVecMul = solvers.GetKernel(
+        var kernVecMul = _program.GetKernel(
             "VecMul",
             new NDRange((nuint)_x.Length/4).PadTo(Core.Prefered1D),
             new(Core.Prefered1D)
@@ -106,7 +108,8 @@ public class CgmOCL : IDisposable, ISlaeSolver
         SBlas.Scratch1 = dotres;
 
         Trace.WriteLine($"GPU prepare: {sw.ElapsedMilliseconds}ms");
-
+        sw.Restart();
+        
         // precond
         matrix.Di.CopyDeviceTo(di_inv);
         RsqrtExecute(di_inv);
@@ -160,10 +163,12 @@ public class CgmOCL : IDisposable, ISlaeSolver
         var rr2 = SBlas.Dot(r, r);
         _x.DeviceReadTo(x);
 
+        Trace.WriteLine($"CgmOCL time: {sw.ElapsedMilliseconds}ms");
+        
         return (rr2, iter);
     }
 
-    protected virtual void Dispose(bool disposing)
+    private void Dispose(bool disposing)
     {
         if (!disposedValue)
         {
@@ -173,15 +178,15 @@ public class CgmOCL : IDisposable, ISlaeSolver
             }
 
             // TODO: надо вернуть обратно
-            // r.Dispose();
-            // r_hat.Dispose();
-            // p.Dispose();
-            // nu.Dispose();
-            // h.Dispose();
-            // s.Dispose();
-            // t.Dispose();
-            // dotpart.Dispose();
-            // dotres.Dispose();
+            r.Dispose();
+            di_inv.Dispose();
+            mr.Dispose();
+            az.Dispose();
+            z.Dispose();
+            dotpart.Dispose();
+            dotres.Dispose();
+            dotpart.Dispose();
+            dotres.Dispose();
             // TODO: освободить неуправляемые ресурсы (неуправляемые объекты) и переопределить метод завершения
             // TODO: установить значение NULL для больших полей
             disposedValue = true;
