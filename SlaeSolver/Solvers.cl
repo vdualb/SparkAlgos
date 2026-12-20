@@ -57,3 +57,38 @@ __kernel void BiCGSTAB_p
         p[i] = r[i] + beta * (p[i] - w*nu[i]);
     }
 }
+
+// alpha = mrr0 / azz
+// -alpha
+// Запускать с globalWork = localWork = 1
+__kernel void CG_alpha
+(
+    const __global real *mrr0,
+    const __global real *azz,
+    __global real *alpha,
+    __global real *neg_alpha
+)
+{
+    if (get_global_id(0) == 0)
+    {
+        alpha[0] = mrr0[0] / azz[0];
+        neg_alpha[0] = -alpha[0];
+    }
+}
+
+// beta = mrr1 / mrr0
+// mrr0 = mrr1
+// Запускать с globalWork = localWork = 1
+__kernel void CG_beta
+(
+    const __global real *mrr1,
+    __global real *mrr0,
+    __global real *beta
+)
+{
+    if (get_global_id(0) == 0)
+    {
+        beta[0] = mrr1[0] / mrr0[0];
+        mrr0[0] = mrr1[0];
+    }
+}

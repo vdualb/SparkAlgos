@@ -31,6 +31,8 @@ public class Blas
                 instance._dot2.Dispose();
                 instance._scale.Dispose();
                 instance._axpy.Dispose();
+                instance._devScale.Dispose();
+                instance._devAxpy.Dispose();
                 instance._complexDot.Dispose();
                 instance._complexDotEpilogue.Dispose();
                 instance._complexAxpy.Dispose();
@@ -48,6 +50,8 @@ public class Blas
     Kernel _dot2;
     Kernel _scale;
     Kernel _axpy;
+    Kernel _devScale;
+    Kernel _devAxpy;
     Kernel _complexDot;
     Kernel _complexDotEpilogue;
     Kernel _complexAxpy;
@@ -95,7 +99,16 @@ public class Blas
             globalWork: new(1),
             localWork: localWork
         );
-        
+        _devScale = _solvers.GetKernel(
+            "BLAS_scale_dev",
+            globalWork: new(1),
+            localWork: localWork
+        );
+        _devAxpy = _solvers.GetKernel(
+            "BLAS_axpy_dev",
+            globalWork: new(1),
+            localWork: localWork
+        );
         _complexDot = _solvers.GetKernel(
             "BLAS_complex_dot",
             globalWork: new(32 * 32 * 2),
@@ -137,6 +150,21 @@ public class Blas
         return flt_span[0];
     }
 
+    /// результат остаётся в dst (на устройстве).
+    /// dst должен иметь длину 1. Требует Scratch64 и Scratch1 так же, как Dot.
+    public void DotToDevice(ComputeBuffer<Real> x, ComputeBuffer<Real> y, ComputeBuffer<Real> dst)
+    {
+        _dot1.SetArg(0, x.Length);
+        _dot1.SetArg(1, x);
+        _dot1.SetArg(2, y);
+        _dot1.SetArg(3, Scratch64!);
+        _dot1.Execute();
+
+        _dot2.SetArg(0, Scratch64!);
+        _dot2.SetArg(1, dst);
+        _dot2.Execute();
+    }
+
     public void Scale(Real a, ComputeBuffer<Real> y)
     {
         _scale.GlobalWork = new NDRange((nuint)y.Length).PadTo(Core.Prefered1D);
@@ -145,6 +173,17 @@ public class Blas
         _scale.SetArg(2, y.Length);
 
         _scale.Execute();
+    }
+
+    /// y *= a[0], a — буфер длины 1
+    public void Scale(ComputeBuffer<Real> a, ComputeBuffer<Real> y)
+    {
+        _devScale.GlobalWork = new NDRange((nuint)y.Length).PadTo(Core.Prefered1D);
+        _devScale.SetArg(0, a);
+        _devScale.SetArg(1, y);
+        _devScale.SetArg(2, y.Length);
+
+        _devScale.Execute();
     }
 
     /// Unconjugated dot product of interleaved complex vectors.
@@ -203,5 +242,17 @@ public class Blas
         _axpy.SetArg(3, y.Length);
 
         _axpy.Execute();
+    }
+
+    /// y += a[0] * x, a — буфер длины 1
+    public void Axpy(ComputeBuffer<Real> a, ComputeBuffer<Real> x, ComputeBuffer<Real> y)
+    {
+        _devAxpy.GlobalWork = new NDRange((nuint)y.Length).PadTo(Core.Prefered1D);
+        _devAxpy.SetArg(0, a);
+        _devAxpy.SetArg(1, x);
+        _devAxpy.SetArg(2, y);
+        _devAxpy.SetArg(3, y.Length);
+
+        _devAxpy.Execute();
     }
 }

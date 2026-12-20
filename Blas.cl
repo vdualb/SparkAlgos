@@ -209,3 +209,36 @@ __kernel void BLAS_complex_scale(
     y[2 * i] = alphaRe * yr - alphaIm * yi;
     y[2 * i + 1] = alphaRe * yi + alphaIm * yr;
 }
+
+// y *= a[0]
+__kernel
+void BLAS_scale_dev
+(
+    const __global real *a,
+    __global real *y,
+    const int n
+)
+{
+    uint i = get_global_id(0);
+    if (i < n)
+    {
+        y[i] *= a[0];
+    }
+}
+
+// y += a[0] * x
+__kernel
+void BLAS_axpy_dev
+(
+    const __global real *a,
+    __global const real *x,
+    __global real *y,
+    const int n
+)
+{
+    uint i = get_global_id(0);
+    if (i < n)
+    {
+        y[i] += a[0] * x[i];
+    }
+}
