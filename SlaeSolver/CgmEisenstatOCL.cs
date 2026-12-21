@@ -1,6 +1,7 @@
 using System.Diagnostics;
 
 using SparkCompute;
+using static SparkCompute.MainHandle;
 using SparkAlgos.Types;
 
 namespace SparkAlgos.SlaeSolver;
@@ -11,15 +12,15 @@ public class CgmEisenstatOCL : IDisposable, ISlaeSolver
     Real _eps;
 
     int _n = 0; // размерность СЛАУ
-    ComputeBuffer<Real> r_hat;
-    ComputeBuffer<Real> r_stroke;
-    ComputeBuffer<Real> p;
-    ComputeBuffer<Real> t;
-    ComputeBuffer<Real> Ap;
-    ComputeBuffer<Real> z;
+    IComputeBuffer<Real> r_hat;
+    IComputeBuffer<Real> r_stroke;
+    IComputeBuffer<Real> p;
+    IComputeBuffer<Real> t;
+    IComputeBuffer<Real> Ap;
+    IComputeBuffer<Real> z;
     
-    ComputeBuffer<Real> dotpart;
-    ComputeBuffer<Real> dotres;
+    IComputeBuffer<Real> dotpart;
+    IComputeBuffer<Real> dotres;
     private bool disposedValue;
 
     public CgmEisenstatOCL(
@@ -30,8 +31,8 @@ public class CgmEisenstatOCL : IDisposable, ISlaeSolver
         // TODO: уменьшение eps чтобы невязка ответа была сравнима с BicgStab
         _eps = (Real)(eps / 1e+7);
 
-        dotpart = new ComputeBuffer<Real>(32*2, BufferFlags.OnDevice);
-        dotres  = new ComputeBuffer<Real>(1, BufferFlags.OnDevice);
+        dotpart = SCHandle.CreateBuffer<Real>(32*2, BufferFlags.OnDevice);
+        dotres  = SCHandle.CreateBuffer<Real>(1, BufferFlags.OnDevice);
     }
 
     public static ISlaeSolver Construct(int maxIter, Real eps)
@@ -45,12 +46,12 @@ public class CgmEisenstatOCL : IDisposable, ISlaeSolver
         {
             _n = n;
 
-            r_hat       = new (n, BufferFlags.OnDevice);
-            r_stroke    = new (n, BufferFlags.OnDevice);
-            p           = new (n, BufferFlags.OnDevice);
-            t           = new (n, BufferFlags.OnDevice);
-            Ap          = new (n, BufferFlags.OnDevice);
-            z           = new (n, BufferFlags.OnDevice);
+            r_hat       = SCHandle.CreateBuffer<Real>(n, BufferFlags.OnDevice);
+            r_stroke    = SCHandle.CreateBuffer<Real>(n, BufferFlags.OnDevice);
+            p           = SCHandle.CreateBuffer<Real>(n, BufferFlags.OnDevice);
+            t           = SCHandle.CreateBuffer<Real>(n, BufferFlags.OnDevice);
+            Ap          = SCHandle.CreateBuffer<Real>(n, BufferFlags.OnDevice);
+            z           = SCHandle.CreateBuffer<Real>(n, BufferFlags.OnDevice);
         }
     }
 
@@ -65,22 +66,22 @@ public class CgmEisenstatOCL : IDisposable, ISlaeSolver
         }
     }
     
-    static ComputeProgram? solvers;
+    static IComputeProgram? solvers;
     public (Real discrep, int iter) SolveImpl(IHalves matrix, Span<Real> b, Span<Real> x)
     {
         var sw = Stopwatch.StartNew();
         AllocateTemps(x.Length);
 
-        var _x = new ComputeBuffer<Real>(x, BufferFlags.OnDevice);
-        var _b = new ComputeBuffer<Real>(b, BufferFlags.OnDevice);
+        var _x = SCHandle.CreateBuffer<Real>(x, BufferFlags.OnDevice);
+        var _b = SCHandle.CreateBuffer<Real>(b, BufferFlags.OnDevice);
 
         // BiCGSTAB
         if (solvers == null)
         {
 #if USE_DOUBLE
-            solvers = ComputeProgram.FromFilename("SlaeSolver/Solvers.cl", "#define USE_DOUBLE");
+            solvers = SCHandle.CreateProgram("SlaeSolver/Solvers.cl", "#define USE_DOUBLE");
 #else
-            solvers = ComputeProgram.FromFilename("SlaeSolver/Solvers.cl");
+            solvers = SCHandle.CreateProgram("SlaeSolver/Solvers.cl");
 #endif
             //var bins = solvers.GetBinaries();
             //Console.WriteLine($"Dumping binaries, count = {bins.Length}");
@@ -91,7 +92,7 @@ public class CgmEisenstatOCL : IDisposable, ISlaeSolver
             //    file.Write(bins[i]);
             //}
             
-            Core.OnDeinit += () =>
+            OnDeinit += () =>
             {
                 solvers.Dispose();
                 solvers = null;
@@ -100,10 +101,10 @@ public class CgmEisenstatOCL : IDisposable, ISlaeSolver
 
         var kernVecMul = solvers.GetKernel(
             "VecMul",
-            new NDRange((nuint)_x.Length/4).PadTo(Core.Prefered1D),
-            new(Core.Prefered1D)
+            new NDRange((nuint)_x.Length/4).PadTo(SCHandle.Preferred1D),
+            new(SCHandle.Preferred1D)
         );
-        Event VecMulExecute(ComputeBuffer<Real> _res, ComputeBuffer<Real> _x) {
+        IEvent VecMulExecute(IComputeBuffer<Real> _res, IComputeBuffer<Real> _x) {
             kernVecMul.SetArg(0, _res);
             kernVecMul.SetArg(1, _x);
             kernVecMul.SetArg(2, _res.Length);

@@ -1,4 +1,5 @@
 using SparkCompute;
+using static SparkCompute.MainHandle;
 
 namespace SparkAlgos.Matrices;
 using Types;
@@ -25,12 +26,12 @@ public class SymDiagMatrix : IMatrix
     readonly string DefineUseDouble = string.Empty;
 #endif
     // diagonal
-    public ComputeBuffer<Real> d3;
-    public ComputeBuffer<Real> d2;
-    public ComputeBuffer<Real> d1;
-    public ComputeBuffer<Real> d0;
+    public IComputeBuffer<Real> d3;
+    public IComputeBuffer<Real> d2;
+    public IComputeBuffer<Real> d1;
+    public IComputeBuffer<Real> d0;
     // Основная диагональ
-    public ComputeBuffer<Real> Di;
+    public IComputeBuffer<Real> Di;
 
     // d0 находятся "вплотную" к основной диагонали
     // d1, d2, d3 находятся стоят "вплотную" друг к другу
@@ -40,35 +41,40 @@ public class SymDiagMatrix : IMatrix
     public int Gap;
 
     public int Size => Di.Length;
-    ComputeBuffer<Real> IMatrix.Di => Di;
+    IComputeBuffer<Real> IMatrix.Di => Di;
 
-    static Kernel? kernMul;
+    static IKernel? kernMul;
 
     public SymDiagMatrix(SymDiagMatrixRef matrix)
     {
-        d3 = new ComputeBuffer<Real>(matrix.d3, BufferFlags.OnDevice);
-        d2 = new ComputeBuffer<Real>(matrix.d2, BufferFlags.OnDevice);
-        d1 = new ComputeBuffer<Real>(matrix.d1, BufferFlags.OnDevice);
-        d0 = new ComputeBuffer<Real>(matrix.d0, BufferFlags.OnDevice);
-        Di = new ComputeBuffer<Real>(matrix.Di, BufferFlags.OnDevice);
+        d3 = SCHandle.CreateBuffer<Real>(matrix.d3, BufferFlags.OnDevice);
+        d2 = SCHandle.CreateBuffer<Real>(matrix.d2, BufferFlags.OnDevice);
+        d1 = SCHandle.CreateBuffer<Real>(matrix.d1, BufferFlags.OnDevice);
+        d0 = SCHandle.CreateBuffer<Real>(matrix.d0, BufferFlags.OnDevice);
+        Di = SCHandle.CreateBuffer<Real>(matrix.Di, BufferFlags.OnDevice);
     
         Gap = matrix.Gap;
     }
 
-    public void Mul(ComputeBuffer<Real> vec, ComputeBuffer<Real> res)
+    public void Mul(IComputeBuffer<Real> vec, IComputeBuffer<Real> res)
     {
         if (kernMul == null)
         {
-            var support = ComputeProgram.FromFilename("Matrices/SymDiagMatrix.cl", DefineUseDouble);
-            var localWork = new NDRange(Core.Prefered1D);
+            var support = SCHandle.CreateProgram("Matrices/SymDiagMatrix.cl", DefineUseDouble);
+            var localWork = new NDRange(SCHandle.Preferred1D);
 
             kernMul = support.GetKernel(
                 "SymDiagMul",
-                new NDRange((nuint)vec.Length).PadTo(Core.Prefered1D),
+                new NDRange((nuint)vec.Length).PadTo(SCHandle.Preferred1D),
                 localWork
             );
+            OnDeinit += () =>
+            {
+                kernMul.Dispose();
+                kernMul = null;
+            };
         }
-            kernMul.GlobalWork = new NDRange((nuint)vec.Length).PadTo(Core.Prefered1D);
+            kernMul.GlobalWork = new NDRange((nuint)vec.Length).PadTo(SCHandle.Preferred1D);
             kernMul.SetArg(0, d3);
             kernMul.SetArg(1, d2);
             kernMul.SetArg(2, d1);

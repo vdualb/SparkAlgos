@@ -1,6 +1,7 @@
 using System.Diagnostics;
 
 using SparkCompute;
+using static SparkCompute.MainHandle;
 
 namespace SparkAlgos.SlaeSolver;
 
@@ -11,22 +12,22 @@ public sealed class CgmOCL : IDisposable, ISlaeSolver
     Real _eps;
 
     int _n = 0; // размерность СЛАУ
-    ComputeBuffer<Real> r;
-    ComputeBuffer<Real> di_inv;
-    ComputeBuffer<Real> mr;
-    ComputeBuffer<Real> az;
-    ComputeBuffer<Real> z;
-    ComputeBuffer<Real> dotpart;
-    ComputeBuffer<Real> dotres;
+    IComputeBuffer<Real> r;
+    IComputeBuffer<Real> di_inv;
+    IComputeBuffer<Real> mr;
+    IComputeBuffer<Real> az;
+    IComputeBuffer<Real> z;
+    IComputeBuffer<Real> dotpart;
+    IComputeBuffer<Real> dotres;
 
     // device-скаляры (буферы длины 1) для реализации без чтения на хост
-    ComputeBuffer<Real> _alpha;
-    ComputeBuffer<Real> _negAlpha;
-    ComputeBuffer<Real> _beta;
-    ComputeBuffer<Real> _mrr0;
-    ComputeBuffer<Real> _mrr1;
-    ComputeBuffer<Real> _azz;
-    ComputeBuffer<Real> _rr;
+    IComputeBuffer<Real> _alpha;
+    IComputeBuffer<Real> _negAlpha;
+    IComputeBuffer<Real> _beta;
+    IComputeBuffer<Real> _mrr0;
+    IComputeBuffer<Real> _mrr1;
+    IComputeBuffer<Real> _azz;
+    IComputeBuffer<Real> _rr;
 
     /// false — исходная реализация (скаляры читаются на хост каждую итерацию),
     /// true — скаляры остаются на устройстве, синхронизация раз в пакет итераций.
@@ -40,31 +41,31 @@ public sealed class CgmOCL : IDisposable, ISlaeSolver
         // TODO: уменьшение eps чтобы невязка ответа была сравнима с BicgStab
         _eps = (Real)(eps / 1e+7);
         EnsureProgram();
-        dotpart = new ComputeBuffer<Real>(32*2, BufferFlags.OnDevice);
-        dotres  = new ComputeBuffer<Real>(1, BufferFlags.OnDevice);
-        _alpha    = new(1, BufferFlags.OnDevice);
-        _negAlpha = new(1, BufferFlags.OnDevice);
-        _beta     = new(1, BufferFlags.OnDevice);
-        _mrr0     = new(1, BufferFlags.OnDevice);
-        _mrr1     = new(1, BufferFlags.OnDevice);
-        _azz      = new(1, BufferFlags.OnDevice);
-        _rr       = new(1, BufferFlags.OnDevice);
+        dotpart   = SCHandle.CreateBuffer<Real>(32*2, BufferFlags.OnDevice);
+        dotres    = SCHandle.CreateBuffer<Real>(1, BufferFlags.OnDevice);
+        _alpha    = SCHandle.CreateBuffer<Real>(1, BufferFlags.OnDevice);
+        _negAlpha = SCHandle.CreateBuffer<Real>(1, BufferFlags.OnDevice);
+        _beta     = SCHandle.CreateBuffer<Real>(1, BufferFlags.OnDevice);
+        _mrr0     = SCHandle.CreateBuffer<Real>(1, BufferFlags.OnDevice);
+        _mrr1     = SCHandle.CreateBuffer<Real>(1, BufferFlags.OnDevice);
+        _azz      = SCHandle.CreateBuffer<Real>(1, BufferFlags.OnDevice);
+        _rr       = SCHandle.CreateBuffer<Real>(1, BufferFlags.OnDevice);
     }
 
     public static ISlaeSolver Construct(int maxIter, Real eps)
         => new CgmOCL(maxIter, eps);
 
-    static ComputeProgram? _program;
+    static IComputeProgram? _program;
     static void EnsureProgram()
     {
         if (_program != null) return;
-        #if USE_DOUBLE
-            _program = ComputeProgram.FromFilename("SlaeSolver/Solvers.cl", "#define USE_DOUBLE");
-        #else
-            _program = ComputeProgram.FromFilename("SlaeSolver/Solvers.cl");
-        #endif
+#if USE_DOUBLE
+        _program = SCHandle.CreateProgram("SlaeSolver/Solvers.cl", "#define USE_DOUBLE");
+#else
+        _program = SCHandle.CreateProgram("SlaeSolver/Solvers.cl");
+#endif
 
-        Core.OnDeinit += () =>
+        OnDeinit += () =>
         {
             _program?.Dispose();
             _program = null;
@@ -80,11 +81,11 @@ public sealed class CgmOCL : IDisposable, ISlaeSolver
         {
             _n = n;
 
-            r       = new (n, BufferFlags.OnDevice);
-            di_inv  = new (n, BufferFlags.OnDevice);
-            mr      = new (n, BufferFlags.OnDevice);
-            az      = new (n, BufferFlags.OnDevice);
-            z       = new (n, BufferFlags.OnDevice);
+            r      = SCHandle.CreateBuffer<Real>(n, BufferFlags.OnDevice);
+            di_inv = SCHandle.CreateBuffer<Real>(n, BufferFlags.OnDevice);
+            mr     = SCHandle.CreateBuffer<Real>(n, BufferFlags.OnDevice);
+            az     = SCHandle.CreateBuffer<Real>(n, BufferFlags.OnDevice);
+            z      = SCHandle.CreateBuffer<Real>(n, BufferFlags.OnDevice);
         }
     }
 
@@ -98,18 +99,18 @@ public sealed class CgmOCL : IDisposable, ISlaeSolver
         var sw = Stopwatch.StartNew();
         AllocateTemps(x.Length);
 
-        var _x = new ComputeBuffer<Real>(x, BufferFlags.OnDevice);
-        var _b = new ComputeBuffer<Real>(b, BufferFlags.OnDevice);
+        var _x = SCHandle.CreateBuffer<Real>(x, BufferFlags.OnDevice);
+        var _b = SCHandle.CreateBuffer<Real>(b, BufferFlags.OnDevice);
         
-        var globalWork = new NDRange((nuint)x.Length).PadTo(Core.Prefered1D);
-        var localWork = new NDRange(Core.Prefered1D);
+        var globalWork = new NDRange((nuint)x.Length).PadTo(SCHandle.Preferred1D);
+        var localWork = new NDRange(SCHandle.Preferred1D);
 
         var kernRsqrt = _program.GetKernel(
             "BLAS_rsqrt",
             globalWork,
             localWork
         );
-        Event RsqrtExecute(ComputeBuffer<Real> _y) {
+        IEvent RsqrtExecute(IComputeBuffer<Real> _y) {
             kernRsqrt.SetArg(0, _y);
             kernRsqrt.SetArg(1, _y.Length);
             return kernRsqrt.Execute();
@@ -117,10 +118,10 @@ public sealed class CgmOCL : IDisposable, ISlaeSolver
 
         var kernVecMul = _program.GetKernel(
             "VecMul",
-            new NDRange((nuint)_x.Length/4).PadTo(Core.Prefered1D),
-            new(Core.Prefered1D)
+            new NDRange((nuint)_x.Length/4).PadTo(SCHandle.Preferred1D),
+            new(SCHandle.Preferred1D)
         );
-        Event VecMulExecute(ComputeBuffer<Real> _y, ComputeBuffer<Real> _x) {
+        IEvent VecMulExecute(IComputeBuffer<Real> _y, IComputeBuffer<Real> _x) {
             kernVecMul.SetArg(0, _y);
             kernVecMul.SetArg(1, _x);
             kernVecMul.SetArg(2, _y.Length);
@@ -202,18 +203,18 @@ public sealed class CgmOCL : IDisposable, ISlaeSolver
         var sw = Stopwatch.StartNew();
         AllocateTemps(x.Length);
 
-        var _x = new ComputeBuffer<Real>(x, BufferFlags.OnDevice);
-        var _b = new ComputeBuffer<Real>(b, BufferFlags.OnDevice);
+        var _x = SCHandle.CreateBuffer<Real>(x, BufferFlags.OnDevice);
+        var _b = SCHandle.CreateBuffer<Real>(b, BufferFlags.OnDevice);
 
-        var globalWork = new NDRange((nuint)x.Length).PadTo(Core.Prefered1D);
-        var localWork = new NDRange(Core.Prefered1D);
+        var globalWork = new NDRange((nuint)x.Length).PadTo(SCHandle.Preferred1D);
+        var localWork = new NDRange(SCHandle.Preferred1D);
 
         var kernRsqrt = _program.GetKernel(
             "BLAS_rsqrt",
             globalWork,
             localWork
         );
-        Event RsqrtExecute(ComputeBuffer<Real> _y) {
+        IEvent RsqrtExecute(IComputeBuffer<Real> _y) {
             kernRsqrt.SetArg(0, _y);
             kernRsqrt.SetArg(1, _y.Length);
             return kernRsqrt.Execute();
@@ -221,10 +222,10 @@ public sealed class CgmOCL : IDisposable, ISlaeSolver
 
         var kernVecMul = _program.GetKernel(
             "VecMul",
-            new NDRange((nuint)_x.Length/4).PadTo(Core.Prefered1D),
-            new(Core.Prefered1D)
+            new NDRange((nuint)_x.Length/4).PadTo(SCHandle.Preferred1D),
+            new(SCHandle.Preferred1D)
         );
-        Event VecMulExecute(ComputeBuffer<Real> _y, ComputeBuffer<Real> _x) {
+        IEvent VecMulExecute(IComputeBuffer<Real> _y, IComputeBuffer<Real> _x) {
             kernVecMul.SetArg(0, _y);
             kernVecMul.SetArg(1, _x);
             kernVecMul.SetArg(2, _y.Length);
@@ -233,7 +234,7 @@ public sealed class CgmOCL : IDisposable, ISlaeSolver
 
         // скалярные ядра: ровно 1 поток
         var kernAlpha = _program.GetKernel("CG_alpha", new(1), new(1));
-        Event AlphaExecute(ComputeBuffer<Real> mrr0, ComputeBuffer<Real> azz) {
+        IEvent AlphaExecute(IComputeBuffer<Real> mrr0, IComputeBuffer<Real> azz) {
             kernAlpha.SetArg(0, mrr0);
             kernAlpha.SetArg(1, azz);
             kernAlpha.SetArg(2, _alpha);
@@ -242,7 +243,7 @@ public sealed class CgmOCL : IDisposable, ISlaeSolver
         }
         
         var kernBeta  = _program.GetKernel("CG_beta",  new(1), new(1));
-        Event BetaExecute(ComputeBuffer<Real> mrr1) {
+        IEvent BetaExecute(IComputeBuffer<Real> mrr1) {
             kernBeta.SetArg(0, mrr1);
             kernBeta.SetArg(1, _mrr0);
             kernBeta.SetArg(2, _beta);
@@ -271,7 +272,7 @@ public sealed class CgmOCL : IDisposable, ISlaeSolver
         r.CopyDeviceTo(mr);
         VecMulExecute(mr, di_inv);
         SBlas.DotToDevice(mr, r, _mrr0);
-        var bb = SBlas.Dot(_b, _b); // loop-invariant, один блокирующий read на всё решение
+        var bb = SBlas.Dot(_b, _b);
 
         int iter = 0;
         const int batch = 16;
@@ -304,7 +305,6 @@ public sealed class CgmOCL : IDisposable, ISlaeSolver
                 SBlas.DotToDevice(r, r, _rr);
             }
 
-            // единственная синхронизация за пакет итераций
             _rr.DeviceReadTo(rrHost);
             converged = rrHost[0] / bb < _eps;
         }

@@ -1,4 +1,5 @@
 using SparkCompute;
+using static SparkCompute.MainHandle;
 
 namespace SparkAlgos.Matrices;
 
@@ -21,15 +22,15 @@ public sealed class DenseMatrix : IMatrix, IDisposable
     const string DefineUseDouble = "";
 #endif
 
-    readonly ComputeBuffer<Real> _data;
-    readonly ComputeBuffer<Real> _di;
+    readonly IComputeBuffer<Real> _data;
+    readonly IComputeBuffer<Real> _di;
     bool _disposed;
 
-    static ComputeProgram? _program;
-    static Kernel? _mul;
+    static IComputeProgram? _program;
+    static IKernel? _mul;
 
     public int Size { get; }
-    public ComputeBuffer<Real> Di => _di;
+    public IComputeBuffer<Real> Di => _di;
 
     public DenseMatrix(DenseMatrixRef matrix)
     {
@@ -43,17 +44,17 @@ public sealed class DenseMatrix : IMatrix, IDisposable
             diagonal[i] = matrix.Data[i * Size + i];
         }
 
-        _data = new ComputeBuffer<Real>(matrix.Data, BufferFlags.OnDevice);
-        _di = new ComputeBuffer<Real>(diagonal, BufferFlags.OnDevice);
+        _data = SCHandle.CreateBuffer<Real>(matrix.Data, BufferFlags.OnDevice);
+        _di   = SCHandle.CreateBuffer<Real>(diagonal,   BufferFlags.OnDevice);
     }
 
     static void EnsureProgram()
     {
         if (_program != null) return;
-        _program = ComputeProgram.FromFilename("Matrices/DenseMatrix.cl", DefineUseDouble);
-        var localWork = new NDRange(Core.Prefered1D);
-        _mul = _program.GetKernel("DenseMul", new NDRange(Core.Prefered1D), localWork);
-        Core.OnDeinit += () =>
+        _program = SCHandle.CreateProgram("Matrices/DenseMatrix.cl", DefineUseDouble);
+        var localWork = new NDRange(SCHandle.Preferred1D);
+        _mul = _program.GetKernel("DenseMul", new NDRange(SCHandle.Preferred1D), localWork);
+        OnDeinit += () =>
         {
             _mul?.Dispose();
             _program?.Dispose();
@@ -62,10 +63,10 @@ public sealed class DenseMatrix : IMatrix, IDisposable
         };
     }
 
-    public void Mul(ComputeBuffer<Real> vec, ComputeBuffer<Real> res)
+    public void Mul(IComputeBuffer<Real> vec, IComputeBuffer<Real> res)
     {
         EnsureProgram();
-        _mul!.GlobalWork = new NDRange((nuint)Size).PadTo(Core.Prefered1D);
+        _mul!.GlobalWork = new NDRange((nuint)Size).PadTo(SCHandle.Preferred1D);
         _mul.SetArg(0, _data);
         _mul.SetArg(1, vec);
         _mul.SetArg(2, res);

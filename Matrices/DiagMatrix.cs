@@ -1,4 +1,5 @@
 using SparkCompute;
+using static SparkCompute.MainHandle;
 
 namespace SparkAlgos.Matrices;
 using Types;
@@ -36,17 +37,17 @@ public class DiagMatrix : IHalves
     readonly string DefineUseDouble = string.Empty;
 #endif
     // Left diagonal
-    public ComputeBuffer<Real> Ld3;
-    public ComputeBuffer<Real> Ld2;
-    public ComputeBuffer<Real> Ld1;
-    public ComputeBuffer<Real> Ld0;
+    public IComputeBuffer<Real> Ld3;
+    public IComputeBuffer<Real> Ld2;
+    public IComputeBuffer<Real> Ld1;
+    public IComputeBuffer<Real> Ld0;
     // Основная диагональ
-    public ComputeBuffer<Real> Di;
+    public IComputeBuffer<Real> Di;
     // Right diagonal
-    public ComputeBuffer<Real> Rd0;
-    public ComputeBuffer<Real> Rd1;
-    public ComputeBuffer<Real> Rd2;
-    public ComputeBuffer<Real> Rd3;
+    public IComputeBuffer<Real> Rd0;
+    public IComputeBuffer<Real> Rd1;
+    public IComputeBuffer<Real> Rd2;
+    public IComputeBuffer<Real> Rd3;
 
     // Ld0 и Rd0 (*d0) находятся "вплотную" к основной диагонали
     // *d1, *d2, *d3 находятся стоят "вплотную" друг к другу
@@ -56,48 +57,48 @@ public class DiagMatrix : IHalves
     public int Gap;
 
     public int Size => Di.Length;
-    ComputeBuffer<Real> IMatrix.Di => Di;
+    IComputeBuffer<Real> IMatrix.Di => Di;
 
-    static Kernel? kernMul;
-    static Kernel? kernLMul;
-    static Kernel? kernUMul;
-    static Kernel? kernInvLMul;
-    static Kernel? kernInvUMul;
+    static IKernel? kernMul;
+    static IKernel? kernLMul;
+    static IKernel? kernUMul;
+    static IKernel? kernInvLMul;
+    static IKernel? kernInvUMul;
 
     public DiagMatrix(DiagMatrixRef matrix)
     {
-        Ld3 = new ComputeBuffer<Real>(matrix.Ld3, BufferFlags.OnDevice);
-        Ld2 = new ComputeBuffer<Real>(matrix.Ld2, BufferFlags.OnDevice);
-        Ld1 = new ComputeBuffer<Real>(matrix.Ld1, BufferFlags.OnDevice);
-        Ld0 = new ComputeBuffer<Real>(matrix.Ld0, BufferFlags.OnDevice);
-        Di = new ComputeBuffer<Real>(matrix.Di, BufferFlags.OnDevice);
-        Rd0 = new ComputeBuffer<Real>(matrix.Rd0, BufferFlags.OnDevice);
-        Rd1 = new ComputeBuffer<Real>(matrix.Rd1, BufferFlags.OnDevice);
-        Rd2 = new ComputeBuffer<Real>(matrix.Rd2, BufferFlags.OnDevice);
-        Rd3 = new ComputeBuffer<Real>(matrix.Rd3, BufferFlags.OnDevice);
+        Ld3 = SCHandle.CreateBuffer<Real>(matrix.Ld3, BufferFlags.OnDevice);
+        Ld2 = SCHandle.CreateBuffer<Real>(matrix.Ld2, BufferFlags.OnDevice);
+        Ld1 = SCHandle.CreateBuffer<Real>(matrix.Ld1, BufferFlags.OnDevice);
+        Ld0 = SCHandle.CreateBuffer<Real>(matrix.Ld0, BufferFlags.OnDevice);
+        Di  = SCHandle.CreateBuffer<Real>(matrix.Di,  BufferFlags.OnDevice);
+        Rd0 = SCHandle.CreateBuffer<Real>(matrix.Rd0, BufferFlags.OnDevice);
+        Rd1 = SCHandle.CreateBuffer<Real>(matrix.Rd1, BufferFlags.OnDevice);
+        Rd2 = SCHandle.CreateBuffer<Real>(matrix.Rd2, BufferFlags.OnDevice);
+        Rd3 = SCHandle.CreateBuffer<Real>(matrix.Rd3, BufferFlags.OnDevice);
     
         Gap = matrix.Gap;
     }
 
-    public void Mul(ComputeBuffer<Real> vec, ComputeBuffer<Real> res)
+    public void Mul(IComputeBuffer<Real> vec, IComputeBuffer<Real> res)
     {
         if (kernMul == null)
         {
-            var support = ComputeProgram.FromFilename("Matrices/DiagMatrix.cl", DefineUseDouble);
-            var localWork = new NDRange(Core.Prefered1D);
+            var support = SCHandle.CreateProgram("Matrices/DiagMatrix.cl", DefineUseDouble);
+            var localWork = new NDRange(SCHandle.Preferred1D);
 
             kernMul = support.GetKernel(
                 "DiagMul",
-                new NDRange((nuint)vec.Length).PadTo(Core.Prefered1D),
+                new NDRange((nuint)vec.Length).PadTo(SCHandle.Preferred1D),
                 localWork
             );
-            Core.OnDeinit += () =>
+            OnDeinit += () =>
             {
                 kernMul.Dispose();
                 kernMul = null;
             };
         }
-            kernMul.GlobalWork = new NDRange((nuint)vec.Length).PadTo(Core.Prefered1D);
+            kernMul.GlobalWork = new NDRange((nuint)vec.Length).PadTo(SCHandle.Preferred1D);
             kernMul.SetArg(0, Ld3);
             kernMul.SetArg(1, Ld2);
             kernMul.SetArg(2, Ld1);
@@ -116,26 +117,26 @@ public class DiagMatrix : IHalves
         kernMul.Execute();
     }
     
-    public void LMul(ComputeBuffer<Real> vec, ComputeBuffer<Real> res)
+    public void LMul(IComputeBuffer<Real> vec, IComputeBuffer<Real> res)
     {
         if (kernLMul == null)
         {
-            var support = ComputeProgram.FromFilename("Matrices/DiagMatrix.cl", DefineUseDouble);
-            var localWork = new NDRange(Core.Prefered1D);
+            var support = SCHandle.CreateProgram("Matrices/DiagMatrix.cl", DefineUseDouble);
+            var localWork = new NDRange(SCHandle.Preferred1D);
 
             kernLMul = support.GetKernel(
                 "LMul",
-                new NDRange((nuint)vec.Length).PadTo(Core.Prefered1D),
+                new NDRange((nuint)vec.Length).PadTo(SCHandle.Preferred1D),
                 localWork
             );
-            Core.OnDeinit += () =>
+            OnDeinit += () =>
             {
                 kernLMul.Dispose();
                 kernLMul = null;
             };
         }
         
-        kernLMul.GlobalWork = new NDRange((nuint)vec.Length).PadTo(Core.Prefered1D);
+        kernLMul.GlobalWork = new NDRange((nuint)vec.Length).PadTo(SCHandle.Preferred1D);
         kernLMul.SetArg(0, Ld3);
         kernLMul.SetArg(1, Ld2);
         kernLMul.SetArg(2, Ld1);
@@ -152,26 +153,26 @@ public class DiagMatrix : IHalves
         kernLMul.Execute();
     }
 
-    public void UMul(ComputeBuffer<Real> vec, ComputeBuffer<Real> res)
+    public void UMul(IComputeBuffer<Real> vec, IComputeBuffer<Real> res)
     {
         if (kernUMul == null)
         {
-            var support = ComputeProgram.FromFilename("Matrices/DiagMatrix.cl", DefineUseDouble);
-            var localWork = new NDRange(Core.Prefered1D);
+            var support = SCHandle.CreateProgram("Matrices/DiagMatrix.cl", DefineUseDouble);
+            var localWork = new NDRange(SCHandle.Preferred1D);
 
             kernUMul = support.GetKernel(
                 "UMul",
-                new NDRange((nuint)vec.Length).PadTo(Core.Prefered1D),
+                new NDRange((nuint)vec.Length).PadTo(SCHandle.Preferred1D),
                 localWork
             );
-            Core.OnDeinit += () =>
+            OnDeinit += () =>
             {
                 kernUMul.Dispose();
                 kernUMul = null;
             };
         }
         
-        kernUMul.GlobalWork = new NDRange((nuint)vec.Length).PadTo(Core.Prefered1D);
+        kernUMul.GlobalWork = new NDRange((nuint)vec.Length).PadTo(SCHandle.Preferred1D);
         kernUMul.SetArg(0, Rd3);
         kernUMul.SetArg(1, Rd2);
         kernUMul.SetArg(2, Rd1);
@@ -188,11 +189,11 @@ public class DiagMatrix : IHalves
         kernUMul.Execute();
     }
 
-    public void InvLMul(ComputeBuffer<Real> inOut)
+    public void InvLMul(IComputeBuffer<Real> inOut)
     {
         if (kernInvLMul == null)
         {
-            var support = ComputeProgram.FromFilename("Matrices/DiagMatrix.cl", DefineUseDouble);
+            var support = SCHandle.CreateProgram("Matrices/DiagMatrix.cl", DefineUseDouble);
             var globalWork = new NDRange(4);
             var localWork = new NDRange(4);
 
@@ -201,7 +202,7 @@ public class DiagMatrix : IHalves
                 globalWork,
                 localWork
             );
-            Core.OnDeinit += () =>
+            OnDeinit += () =>
             {
                 kernInvLMul.Dispose();
                 kernInvLMul = null;
@@ -223,11 +224,11 @@ public class DiagMatrix : IHalves
         kernInvLMul.Execute();
     }
 
-    public void InvUMul(ComputeBuffer<Real> inOut)
+    public void InvUMul(IComputeBuffer<Real> inOut)
     {
         if (kernInvUMul == null)
         {
-            var support = ComputeProgram.FromFilename("Matrices/DiagMatrix.cl", DefineUseDouble);
+            var support = SCHandle.CreateProgram("Matrices/DiagMatrix.cl", DefineUseDouble);
             var globalWork = new NDRange(4);
             var localWork = new NDRange(4);
 
@@ -236,7 +237,7 @@ public class DiagMatrix : IHalves
                 globalWork,
                 localWork
             );
-            Core.OnDeinit += () =>
+            OnDeinit += () =>
             {
                 kernInvUMul.Dispose();
                 kernInvUMul = null;

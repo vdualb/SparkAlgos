@@ -1,3 +1,5 @@
+using SparkCompute;
+
 namespace SparkAlgos.Types;
 
 public interface IMatrixContainer
@@ -10,20 +12,20 @@ public interface IMatrix
     int Size { get; }
     // TODO: нужно для предобуславливания.
     // Надо придумать что-то более разумное
-    ComputeBuffer<Real> Di { get; }
+    IComputeBuffer<Real> Di { get; }
 
-    void Mul(ComputeBuffer<Real> vec, ComputeBuffer<Real> res);
+    void Mul(IComputeBuffer<Real> vec, IComputeBuffer<Real> res);
 }
 
 public interface IHalves : IMatrix
 {
     /// нижний треугольник на вектор
-    void LMul(ComputeBuffer<Real> vec, ComputeBuffer<Real> res);
+    void LMul(IComputeBuffer<Real> vec, IComputeBuffer<Real> res);
     /// верхний треугольник на вектор
-    void UMul(ComputeBuffer<Real> vec, ComputeBuffer<Real> res);
+    void UMul(IComputeBuffer<Real> vec, IComputeBuffer<Real> res);
     
     /// in-place решение L*x=f для x
-    void InvLMul(ComputeBuffer<Real> inOut);
+    void InvLMul(IComputeBuffer<Real> inOut);
     /// in-place решение U*x=f для x
-    void InvUMul(ComputeBuffer<Real> inOut);
+    void InvUMul(IComputeBuffer<Real> inOut);
 }

@@ -1,4 +1,5 @@
 using SparkCompute;
+using static SparkCompute.MainHandle;
 
 namespace SparkAlgos.Matrices;
 
@@ -12,19 +13,19 @@ public sealed class CSRMatrix : IMatrix, IDisposable
     const string DefineUseDouble = "";
 #endif
 
-    readonly ComputeBuffer<int> _ia;
-    readonly ComputeBuffer<int> _ja;
-    readonly ComputeBuffer<Real> _a;
-    readonly ComputeBuffer<Real> _di;
-    readonly ComputeBuffer<Real>? _blockDiagonal;
+    readonly IComputeBuffer<int> _ia;
+    readonly IComputeBuffer<int> _ja;
+    readonly IComputeBuffer<Real> _a;
+    readonly IComputeBuffer<Real> _di;
+    readonly IComputeBuffer<Real>? _blockDiagonal;
     bool _disposed;
 
-    static ComputeProgram? _program;
-    static Kernel? _mul;
-    static Kernel? _applyBlockDiag;
+    static IComputeProgram? _program;
+    static IKernel? _mul;
+    static IKernel? _applyBlockDiag;
 
     public int Size { get; }
-    public ComputeBuffer<Real> Di => _di;
+    public IComputeBuffer<Real> Di => _di;
 
     public CSRMatrix(ReadOnlySpan<int> ia, ReadOnlySpan<int> ja, ReadOnlySpan<Real> a, bool complexBlocks = false)
     {
@@ -45,23 +46,23 @@ public sealed class CSRMatrix : IMatrix, IDisposable
                 for (int k = ia[i + 1]; k < ia[i + 2]; k++)
                     if (ja[k] == i) blocks[i + 1] = a[k];
             }
-            _blockDiagonal = new ComputeBuffer<Real>(blocks, BufferFlags.OnDevice);
+            _blockDiagonal = SCHandle.CreateBuffer<Real>(blocks, BufferFlags.OnDevice);
         }
 
-        _ia = new ComputeBuffer<int>(ia, BufferFlags.OnDevice);
-        _ja = new ComputeBuffer<int>(ja, BufferFlags.OnDevice);
-        _a = new ComputeBuffer<Real>(a, BufferFlags.OnDevice);
-        _di = new ComputeBuffer<Real>(diagonal, BufferFlags.OnDevice);
+        _ia = SCHandle.CreateBuffer<int>(ia, BufferFlags.OnDevice);
+        _ja = SCHandle.CreateBuffer<int>(ja, BufferFlags.OnDevice);
+        _a  = SCHandle.CreateBuffer<Real>(a, BufferFlags.OnDevice);
+        _di = SCHandle.CreateBuffer<Real>(diagonal, BufferFlags.OnDevice);
     }
 
     static void EnsureProgram()
     {
         if (_program != null) return;
-        _program = ComputeProgram.FromFilename("Matrices/CSRMatrix.cl", DefineUseDouble);
-        var localWork = new NDRange(Core.Prefered1D);
-        _mul = _program.GetKernel("CSRMatrixMul", new NDRange(Core.Prefered1D), localWork);
-        _applyBlockDiag = _program.GetKernel("CSRMatrixApplyBlockDiag", new NDRange(Core.Prefered1D), localWork);
-        Core.OnDeinit += () =>
+        _program = SCHandle.CreateProgram("Matrices/CSRMatrix.cl", DefineUseDouble);
+        var localWork = new NDRange(SCHandle.Preferred1D);
+        _mul = _program.GetKernel("CSRMatrixMul", new NDRange(SCHandle.Preferred1D), localWork);
+        _applyBlockDiag = _program.GetKernel("CSRMatrixApplyBlockDiag", new NDRange(SCHandle.Preferred1D), localWork);
+        OnDeinit += () =>
         {
             _mul?.Dispose();
             _applyBlockDiag?.Dispose();
@@ -72,10 +73,10 @@ public sealed class CSRMatrix : IMatrix, IDisposable
         };
     }
 
-    public void Mul(ComputeBuffer<Real> vec, ComputeBuffer<Real> res)
+    public void Mul(IComputeBuffer<Real> vec, IComputeBuffer<Real> res)
     {
         EnsureProgram();
-        _mul!.GlobalWork = new NDRange((nuint)Size).PadTo(Core.Prefered1D);
+        _mul!.GlobalWork = new NDRange((nuint)Size).PadTo(SCHandle.Preferred1D);
         _mul.SetArg(0, _ia);
         _mul.SetArg(1, _ja);
         _mul.SetArg(2, _a);
@@ -85,12 +86,12 @@ public sealed class CSRMatrix : IMatrix, IDisposable
         _mul.Execute();
     }
 
-    public void ApplyBlockDiagonal(ComputeBuffer<Real> vec, ComputeBuffer<Real> res)
+    public void ApplyBlockDiagonal(IComputeBuffer<Real> vec, IComputeBuffer<Real> res)
     {
         if (_blockDiagonal == null)
             throw new InvalidOperationException("Block diagonal preconditioner requires a complex-block CSR matrix");
         EnsureProgram();
-        _applyBlockDiag!.GlobalWork = new NDRange((nuint)(Size / 2)).PadTo(Core.Prefered1D);
+        _applyBlockDiag!.GlobalWork = new NDRange((nuint)(Size / 2)).PadTo(SCHandle.Preferred1D);
         _applyBlockDiag.SetArg(0, _blockDiagonal);
         _applyBlockDiag.SetArg(1, vec);
         _applyBlockDiag.SetArg(2, res);

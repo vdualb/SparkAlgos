@@ -1,4 +1,5 @@
 using SparkCompute;
+using static SparkCompute.MainHandle;
 
 namespace SparkAlgos.Matrices;
 
@@ -15,22 +16,22 @@ public sealed class RowColComplexMatrix : IMatrix, IDisposable
     const string DefineUseDouble = "";
 #endif
 
-    readonly ComputeBuffer<Real> _ddi;
-    readonly ComputeBuffer<int> _idi;
-    readonly ComputeBuffer<Real> _gg;
-    readonly ComputeBuffer<int> _ijg;
-    readonly ComputeBuffer<int> _rowOffsets;
-    readonly ComputeBuffer<int> _rowColumns;
-    readonly ComputeBuffer<int> _rowBlocks;
-    readonly ComputeBuffer<Real> _di;
+    readonly IComputeBuffer<Real> _ddi;
+    readonly IComputeBuffer<int> _idi;
+    readonly IComputeBuffer<Real> _gg;
+    readonly IComputeBuffer<int> _ijg;
+    readonly IComputeBuffer<int> _rowOffsets;
+    readonly IComputeBuffer<int> _rowColumns;
+    readonly IComputeBuffer<int> _rowBlocks;
+    readonly IComputeBuffer<Real> _di;
     bool _disposed;
 
-    static ComputeProgram? _program;
-    static Kernel? _mul;
-    static Kernel? _applyBlockDiag;
+    static IComputeProgram? _program;
+    static IKernel? _mul;
+    static IKernel? _applyBlockDiag;
 
     public int Size { get; }
-    public ComputeBuffer<Real> Di => _di;
+    public IComputeBuffer<Real> Di => _di;
 
     public RowColComplexMatrix(
         ReadOnlySpan<int> idi,
@@ -65,10 +66,10 @@ public sealed class RowColComplexMatrix : IMatrix, IDisposable
             }
         }
 
-        _idi = new ComputeBuffer<int>(idi, BufferFlags.OnDevice);
-        _ddi = new ComputeBuffer<Real>(ddi, BufferFlags.OnDevice);
-        _ijg = new ComputeBuffer<int>(ijg, BufferFlags.OnDevice);
-        _gg = new ComputeBuffer<Real>(gg, BufferFlags.OnDevice);
+        _idi = SCHandle.CreateBuffer<int>(idi, BufferFlags.OnDevice);
+        _ddi = SCHandle.CreateBuffer<Real>(ddi, BufferFlags.OnDevice);
+        _ijg = SCHandle.CreateBuffer<int>(ijg, BufferFlags.OnDevice);
+        _gg  = SCHandle.CreateBuffer<Real>(gg, BufferFlags.OnDevice);
 
         var rowCounts = new int[blockRows];
         for (int i = 0; i < blockRows; i++)
@@ -97,9 +98,9 @@ public sealed class RowColComplexMatrix : IMatrix, IDisposable
                 rowBlocks[pos] = k;
             }
 
-        _rowOffsets = new ComputeBuffer<int>(rowOffsets, BufferFlags.OnDevice);
-        _rowColumns = new ComputeBuffer<int>(rowColumns, BufferFlags.OnDevice);
-        _rowBlocks = new ComputeBuffer<int>(rowBlocks, BufferFlags.OnDevice);
+        _rowOffsets = SCHandle.CreateBuffer<int>(rowOffsets, BufferFlags.OnDevice);
+        _rowColumns = SCHandle.CreateBuffer<int>(rowColumns, BufferFlags.OnDevice);
+        _rowBlocks  = SCHandle.CreateBuffer<int>(rowBlocks, BufferFlags.OnDevice);
 
         var diagonal = new Real[Size];
         for (int i = 0; i < blockRows; i++)
@@ -108,17 +109,17 @@ public sealed class RowColComplexMatrix : IMatrix, IDisposable
             diagonal[2 * i] = value;
             diagonal[2 * i + 1] = value;
         }
-        _di = new ComputeBuffer<Real>(diagonal, BufferFlags.OnDevice);
+        _di = SCHandle.CreateBuffer<Real>(diagonal, BufferFlags.OnDevice);
     }
 
     static void EnsureProgram()
     {
         if (_program != null) return;
-        _program = ComputeProgram.FromFilename("Matrices/RowColComplexMatrix.cl", DefineUseDouble);
-        var localWork = new NDRange(Core.Prefered1D);
-        _mul = _program.GetKernel("RowColComplexMul", new NDRange(Core.Prefered1D), localWork);
-        _applyBlockDiag = _program.GetKernel("RowColComplexApplyBlockDiag", new NDRange(Core.Prefered1D), localWork);
-        Core.OnDeinit += () =>
+        _program = SCHandle.CreateProgram("Matrices/RowColComplexMatrix.cl", DefineUseDouble);
+        var localWork = new NDRange(SCHandle.Preferred1D);
+        _mul = _program.GetKernel("RowColComplexMul", new NDRange(SCHandle.Preferred1D), localWork);
+        _applyBlockDiag = _program.GetKernel("RowColComplexApplyBlockDiag", new NDRange(SCHandle.Preferred1D), localWork);
+        OnDeinit += () =>
         {
             _mul?.Dispose();
             _applyBlockDiag?.Dispose();
@@ -129,12 +130,12 @@ public sealed class RowColComplexMatrix : IMatrix, IDisposable
         };
     }
 
-    public void Mul(ComputeBuffer<Real> vec, ComputeBuffer<Real> res)
+    public void Mul(IComputeBuffer<Real> vec, IComputeBuffer<Real> res)
     {
         if (vec.Length != Size || res.Length != Size)
             throw new ArgumentException("Vector length does not match matrix size");
         EnsureProgram();
-        _mul!.GlobalWork = new NDRange((nuint)(Size / 2)).PadTo(Core.Prefered1D);
+        _mul!.GlobalWork = new NDRange((nuint)(Size / 2)).PadTo(SCHandle.Preferred1D);
         _mul.SetArg(0, _ddi);
         _mul.SetArg(1, _idi);
         _mul.SetArg(2, _rowOffsets);
@@ -148,12 +149,12 @@ public sealed class RowColComplexMatrix : IMatrix, IDisposable
         _mul.Execute();
     }
 
-    public void ApplyBlockDiagonal(ComputeBuffer<Real> vec, ComputeBuffer<Real> res)
+    public void ApplyBlockDiagonal(IComputeBuffer<Real> vec, IComputeBuffer<Real> res)
     {
         if (vec.Length != Size || res.Length != Size)
             throw new ArgumentException("Vector length does not match matrix size");
         EnsureProgram();
-        _applyBlockDiag!.GlobalWork = new NDRange((nuint)(Size / 2)).PadTo(Core.Prefered1D);
+        _applyBlockDiag!.GlobalWork = new NDRange((nuint)(Size / 2)).PadTo(SCHandle.Preferred1D);
         _applyBlockDiag.SetArg(0, _ddi);
         _applyBlockDiag.SetArg(1, _idi);
         _applyBlockDiag.SetArg(2, vec);

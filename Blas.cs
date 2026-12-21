@@ -1,4 +1,5 @@
 using SparkCompute;
+using static SparkCompute.MainHandle;
 
 namespace SparkAlgos;
 
@@ -19,44 +20,31 @@ public readonly record struct C(Real Re, Real Im)
 public class Blas
 {
     static Blas? instance = null;
+    static IComputeHandle? instanceHandle = null;
 
     public static Blas GetInstance()
     {
-        if (instance == null)
+        // пересоздаётся при смене handle
+        if (instance == null || instanceHandle != SCHandle)
         {
             instance = new Blas();
-            Core.OnDeinit += () =>
-            {
-                instance._dot1.Dispose();
-                instance._dot2.Dispose();
-                instance._scale.Dispose();
-                instance._axpy.Dispose();
-                instance._devScale.Dispose();
-                instance._devAxpy.Dispose();
-                instance._complexDot.Dispose();
-                instance._complexDotEpilogue.Dispose();
-                instance._complexAxpy.Dispose();
-                instance._complexScale.Dispose();
-                instance._solvers.Dispose();
-                
-                instance = null;
-            };
+            instanceHandle = SCHandle;
         }
 
         return instance;
     }
 
-    Kernel _dot1;
-    Kernel _dot2;
-    Kernel _scale;
-    Kernel _axpy;
-    Kernel _devScale;
-    Kernel _devAxpy;
-    Kernel _complexDot;
-    Kernel _complexDotEpilogue;
-    Kernel _complexAxpy;
-    Kernel _complexScale;
-    ComputeProgram _solvers;
+    IKernel _dot1;
+    IKernel _dot2;
+    IKernel _scale;
+    IKernel _axpy;
+    IKernel _devScale;
+    IKernel _devAxpy;
+    IKernel _complexDot;
+    IKernel _complexDotEpilogue;
+    IKernel _complexAxpy;
+    IKernel _complexScale;
+    IComputeProgram _solvers;
 
     // probably not the most elegant solution, but it
     // avoids hidden allocation and passing scratch buffers
@@ -64,18 +52,18 @@ public class Blas
     // number means the minimum required length
     // Caller-owned scratch buffers. Scratch128 is used by complex reductions;
     // Scratch64 is also used for the two-value complex result.
-    public ComputeBuffer<Real>? Scratch128 { get; set; }
-    public ComputeBuffer<Real>? Scratch64 { get; set; }
-    public ComputeBuffer<Real>? Scratch1 { get; set; }
+    public IComputeBuffer<Real>? Scratch128 { get; set; }
+    public IComputeBuffer<Real>? Scratch64 { get; set; }
+    public IComputeBuffer<Real>? Scratch1 { get; set; }
 
     private Blas()
     {
-        var localWork = new NDRange(Core.Prefered1D);
+        var localWork = new NDRange(SCHandle.Preferred1D);
 
 #if USE_DOUBLE
-        _solvers = ComputeProgram.FromFilename("Blas.cl", "#define USE_DOUBLE");
+        _solvers = SCHandle.CreateProgram("Blas.cl", "#define USE_DOUBLE");
 #else
-        _solvers = ComputeProgram.FromFilename("Blas.cl");
+        _solvers = SCHandle.CreateProgram("Blas.cl");
 #endif
 
         _dot1 = _solvers.GetKernel(
@@ -132,7 +120,7 @@ public class Blas
     }
 
     /// requires scratch64 and scratch1
-    public Real Dot(ComputeBuffer<Real> x, ComputeBuffer<Real> y)
+    public Real Dot(IComputeBuffer<Real> x, IComputeBuffer<Real> y)
     {
         _dot1.SetArg(0, x.Length);
         _dot1.SetArg(1, x);
@@ -152,7 +140,7 @@ public class Blas
 
     /// результат остаётся в dst (на устройстве).
     /// dst должен иметь длину 1. Требует Scratch64 и Scratch1 так же, как Dot.
-    public void DotToDevice(ComputeBuffer<Real> x, ComputeBuffer<Real> y, ComputeBuffer<Real> dst)
+    public void DotToDevice(IComputeBuffer<Real> x, IComputeBuffer<Real> y, IComputeBuffer<Real> dst)
     {
         _dot1.SetArg(0, x.Length);
         _dot1.SetArg(1, x);
@@ -165,9 +153,9 @@ public class Blas
         _dot2.Execute();
     }
 
-    public void Scale(Real a, ComputeBuffer<Real> y)
+    public void Scale(Real a, IComputeBuffer<Real> y)
     {
-        _scale.GlobalWork = new NDRange((nuint)y.Length).PadTo(Core.Prefered1D);
+        _scale.GlobalWork = new NDRange((nuint)y.Length).PadTo(SCHandle.Preferred1D);
         _scale.SetArg(0, a);
         _scale.SetArg(1, y);
         _scale.SetArg(2, y.Length);
@@ -176,9 +164,9 @@ public class Blas
     }
 
     /// y *= a[0], a — буфер длины 1
-    public void Scale(ComputeBuffer<Real> a, ComputeBuffer<Real> y)
+    public void Scale(IComputeBuffer<Real> a, IComputeBuffer<Real> y)
     {
-        _devScale.GlobalWork = new NDRange((nuint)y.Length).PadTo(Core.Prefered1D);
+        _devScale.GlobalWork = new NDRange((nuint)y.Length).PadTo(SCHandle.Preferred1D);
         _devScale.SetArg(0, a);
         _devScale.SetArg(1, y);
         _devScale.SetArg(2, y.Length);
@@ -187,7 +175,7 @@ public class Blas
     }
 
     /// Unconjugated dot product of interleaved complex vectors.
-    public C ComplexDot(ComputeBuffer<Real> x, ComputeBuffer<Real> y)
+    public C ComplexDot(IComputeBuffer<Real> x, IComputeBuffer<Real> y)
     {
         if (x.Length != y.Length || (x.Length & 1) != 0)
             throw new ArgumentException("Complex dot requires equal, even-length vectors");
@@ -207,11 +195,11 @@ public class Blas
         return new (res[0], res[1]);
     }
 
-    public void ComplexAxpy(C alpha, ComputeBuffer<Real> x, ComputeBuffer<Real> y)
+    public void ComplexAxpy(C alpha, IComputeBuffer<Real> x, IComputeBuffer<Real> y)
     {
         if (x.Length != y.Length || (x.Length & 1) != 0)
             throw new ArgumentException("Complex AXPY requires equal, even-length vectors");
-        _complexAxpy.GlobalWork = new NDRange((nuint)(x.Length / 2)).PadTo(Core.Prefered1D);
+        _complexAxpy.GlobalWork = new NDRange((nuint)(x.Length / 2)).PadTo(SCHandle.Preferred1D);
         _complexAxpy.SetArg(0, alpha.Re);
         _complexAxpy.SetArg(1, alpha.Im);
         _complexAxpy.SetArg(2, x);
@@ -220,11 +208,11 @@ public class Blas
         _complexAxpy.Execute();
     }
 
-    public void ComplexScale(C alpha, ComputeBuffer<Real> y)
+    public void ComplexScale(C alpha, IComputeBuffer<Real> y)
     {
         if ((y.Length & 1) != 0)
             throw new ArgumentException("Complex scale requires an even-length vector", nameof(y));
-        _complexScale.GlobalWork = new NDRange((nuint)(y.Length / 2)).PadTo(Core.Prefered1D);
+        _complexScale.GlobalWork = new NDRange((nuint)(y.Length / 2)).PadTo(SCHandle.Preferred1D);
         _complexScale.SetArg(0, alpha.Re);
         _complexScale.SetArg(1, alpha.Im);
         _complexScale.SetArg(2, y);
@@ -233,9 +221,9 @@ public class Blas
     }
 
     /// y += a*x
-    public void Axpy(Real a, ComputeBuffer<Real> x, ComputeBuffer<Real> y)
+    public void Axpy(Real a, IComputeBuffer<Real> x, IComputeBuffer<Real> y)
     {
-        _axpy.GlobalWork = new NDRange((nuint)y.Length).PadTo(Core.Prefered1D);
+        _axpy.GlobalWork = new NDRange((nuint)y.Length).PadTo(SCHandle.Preferred1D);
         _axpy.SetArg(0, a);
         _axpy.SetArg(1, x);
         _axpy.SetArg(2, y);
@@ -245,9 +233,9 @@ public class Blas
     }
 
     /// y += a[0] * x, a — буфер длины 1
-    public void Axpy(ComputeBuffer<Real> a, ComputeBuffer<Real> x, ComputeBuffer<Real> y)
+    public void Axpy(IComputeBuffer<Real> a, IComputeBuffer<Real> x, IComputeBuffer<Real> y)
     {
-        _devAxpy.GlobalWork = new NDRange((nuint)y.Length).PadTo(Core.Prefered1D);
+        _devAxpy.GlobalWork = new NDRange((nuint)y.Length).PadTo(SCHandle.Preferred1D);
         _devAxpy.SetArg(0, a);
         _devAxpy.SetArg(1, x);
         _devAxpy.SetArg(2, y);
