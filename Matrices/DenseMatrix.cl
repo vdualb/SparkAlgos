@@ -7,8 +7,8 @@
     #define real float
 #endif
 
-// TODO: посмотреть на работы cnugteren и оптимизировать. 
-// Матрица хранится построчно: элемент (i, j) находится в mat[i * n + j]
+// TODO: look into cnugteren's works and optimize.
+// row-major order: element (i, j) is at mat[i * n + j]
 __kernel void DenseMul(
     __global const real *mat,
     __global const real *v,
@@ -29,7 +29,7 @@ __kernel void DenseMul(
     }
 }
 
-// Копирует диагональ матрицы, хранящейся построчно, в отдельный буфер
+// Copies the diagonal of the row-major matrix into a separate buffer
 __kernel void DenseDi(
     __global const real *mat,
     __global real *di,

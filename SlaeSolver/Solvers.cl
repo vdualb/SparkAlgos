@@ -60,7 +60,7 @@ __kernel void BiCGSTAB_p
 
 // alpha = mrr0 / azz
 // -alpha
-// Запускать с globalWork = localWork = 1
+// Run with globalWork = localWork = 1
 __kernel void CG_alpha
 (
     const __global real *mrr0,
@@ -78,7 +78,7 @@ __kernel void CG_alpha
 
 // beta = mrr1 / mrr0
 // mrr0 = mrr1
-// Запускать с globalWork = localWork = 1
+// Run with globalWork = localWork = 1
 __kernel void CG_beta
 (
     const __global real *mrr1,
