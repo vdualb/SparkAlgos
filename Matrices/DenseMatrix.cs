@@ -28,9 +28,31 @@ public sealed class DenseMatrix : IMatrix, IDisposable
 
     static IComputeProgram? _program;
     static IKernel? _mul;
+    static IKernel? _diKernel;
 
     public int Size { get; }
     public IComputeBuffer<Real> Di => _di;
+    public IComputeBuffer<Real> Data => _data;
+
+    public DenseMatrix(IComputeBuffer<Real> data, int n)
+    {
+        if (data.Length != n * n)
+        {
+            throw new ArgumentException("Длина буфера не совпадает с размером матрицы");
+        }
+
+        Size = n;
+        _data = data;
+        _di = SCHandle.CreateBuffer<Real>(Size, BufferFlags.OnDevice);
+        EnsureProgram();
+
+        var globalWork = new NDRange((nuint)Size).PadTo(SCHandle.Preferred1D);
+        _diKernel!.GlobalWork = globalWork;
+        _diKernel.SetArg(0, _data);
+        _diKernel.SetArg(1, _di);
+        _diKernel.SetArg(2, Size);
+        _diKernel.Execute();
+    }
 
     public DenseMatrix(DenseMatrixRef matrix)
     {
@@ -54,11 +76,14 @@ public sealed class DenseMatrix : IMatrix, IDisposable
         _program = SCHandle.CreateProgram("Matrices/DenseMatrix.cl", DefineUseDouble);
         var localWork = new NDRange(SCHandle.Preferred1D);
         _mul = _program.GetKernel("DenseMul", new NDRange(SCHandle.Preferred1D), localWork);
+        _diKernel = _program.GetKernel("DenseDi", new NDRange(SCHandle.Preferred1D), localWork);
         OnDeinit += () =>
         {
             _mul?.Dispose();
+            _diKernel?.Dispose();
             _program?.Dispose();
             _mul = null;
+            _diKernel = null;
             _program = null;
         };
     }

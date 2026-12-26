@@ -28,3 +28,17 @@ __kernel void DenseMul(
         res[row] = dot;
     }
 }
+
+// Копирует диагональ матрицы, хранящейся построчно, в отдельный буфер
+__kernel void DenseDi(
+    __global const real *mat,
+    __global real *di,
+    const int n)
+{
+    size_t i = get_global_id(0);
+
+    if (i < n)
+    {
+        di[i] = mat[i * (size_t)n + i];
+    }
+}
